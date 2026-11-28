@@ -3,7 +3,6 @@ import SwiftUI
 // MARK: - Theme IDs
 
 enum ThemeID: String, CaseIterable, Identifiable, Codable {
-    case liquidGlass
     case cyberdeck
     case noir
 
@@ -11,7 +10,6 @@ enum ThemeID: String, CaseIterable, Identifiable, Codable {
 
     var displayName: String {
         switch self {
-        case .liquidGlass: "Liquid Glass"
         case .cyberdeck: "Cyberdeck"
         case .noir: "Noir"
         }
@@ -19,7 +17,6 @@ enum ThemeID: String, CaseIterable, Identifiable, Codable {
 
     var symbol: String {
         switch self {
-        case .liquidGlass: "drop"
         case .cyberdeck: "cpu"
         case .noir: "moon.stars"
         }
@@ -72,44 +69,6 @@ struct ThemeSpec {
     let typographicWidgets: Bool                // home widgets render the serif typographic variants
     let monochromeTiles: Bool                   // app tiles render white-on-dark instead of their tint gradient
     let accentIsLight: Bool                     // glyphs on accent fills flip to dark for contrast
-
-    static let liquidGlass = ThemeSpec(
-        id: .liquidGlass,
-        panelRadius: 34,
-        cardRadius: 16,
-        fontDesign: .rounded,
-        accent: .blue,
-        accent2: .cyan,
-        textPrimary: .white,
-        textSecondary: Color.white.opacity(0.62),
-        textTertiary: Color.white.opacity(0.5),
-        cardFill: Color.white.opacity(0.07),
-        cardStroke: Color.white.opacity(0.16),
-        divider: Color.white.opacity(0.08),
-        glow: nil,
-        isLight: false,
-
-        // home template
-        frameSize: CGSize(width: 380, height: 680),
-        homeStyle: .iconTiles,
-        iconCornerRadiusRatio: 0.24,
-        showsDock: true,
-        showsSearchPill: false,
-        showsClockInHeader: false,
-        iconLabelIsWhite: true,
-
-        showsCornerBrackets: false,
-        defaultBackground: .bubbles,
-
-        litCardEdges: true,
-        litPanelBorder: true,
-        bootShimmer: false,
-        meterSegments: 0,
-        stacksWideWidgets: false,
-        typographicWidgets: false,
-        monochromeTiles: false,
-        accentIsLight: false,
-    )
 
     /// How many home-widget slots fit this frame without crushing widget
     /// content — side-by-side cards are capped by the frame's width (phone-card
@@ -203,7 +162,6 @@ struct ThemeSpec {
 extension ThemeID {
     var spec: ThemeSpec {
         switch self {
-        case .liquidGlass: .liquidGlass
         case .cyberdeck: .cyberdeck
         case .noir: .noir
         }
@@ -212,7 +170,6 @@ extension ThemeID {
     /// Small gradient used by the settings swatches.
     var previewGradient: Gradient {
         switch self {
-        case .liquidGlass: Gradient(colors: [Color.white.opacity(0.25), Color.white.opacity(0.06), Color.blue.opacity(0.5)])
         case .cyberdeck: Gradient(colors: [Color.black, Color(red: 0.02, green: 0.2, blue: 0.08), Color(red: 0.22, green: 1.0, blue: 0.42)])
         case .noir: Gradient(colors: [Color.black, Color.white.opacity(0.22), Color.black])
         }
@@ -231,7 +188,9 @@ final class ThemeStore: ObservableObject {
 
     init() {
         let raw = UserDefaults.standard.string(forKey: Self.defaultsKey) ?? ""
-        current = ThemeID(rawValue: raw) ?? .liquidGlass
+        // Liquid Glass was removed (v0.17) — a persisted "liquidGlass" themeID
+        // (and its wallpaperSpecs entry) falls back to Noir.
+        current = ThemeID(rawValue: raw) ?? .noir
     }
 
     var spec: ThemeSpec { current.spec }
@@ -244,7 +203,7 @@ extension ThemeID: CodingKeyRepresentable {}
 // MARK: - Environment
 
 private struct ThemeKey: EnvironmentKey {
-    static let defaultValue: ThemeSpec = .liquidGlass
+    static let defaultValue: ThemeSpec = .noir
 }
 
 extension EnvironmentValues {
@@ -256,3 +215,8 @@ extension EnvironmentValues {
 
 // Backgrounds moved to Backgrounds.swift — they are now spec-driven
 // (PanelBackgroundView) so the Wallpaper app can override them per theme.
+//
+// Removed themes (Vita/Paper v0.3, iPad v0.6, Liquid Glass v0.17) leave
+// nothing behind but this comment: the enum case, spec, and gradient are
+// deleted, persisted themeIDs fall back through ThemeStore.init, and stale
+// wallpaperSpecs keys drop in WallpaperStore's rawValue mapping.

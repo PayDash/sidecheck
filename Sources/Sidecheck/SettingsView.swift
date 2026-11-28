@@ -35,7 +35,7 @@ struct SettingsView: View {
                 sectionLabel("Diagnostics")
                 diagnosticsControls
 
-                Text("Sidecheck v0.16.0 — Clipboard: images, files, pause")
+                Text("Sidecheck v0.17.0 — Liquid Glass retired · Noir + Cyberdeck")
                     .font(.system(size: 10))
                     .foregroundStyle(theme.textTertiary)
                     .frame(maxWidth: .infinity, alignment: .center)

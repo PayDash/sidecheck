@@ -35,7 +35,7 @@ final class ThemeTemplateTests: XCTestCase {
     func testRawValuesRoundTrip() {
         for theme in ThemeID.allCases {
             XCTAssertEqual(ThemeID(rawValue: theme.rawValue), theme,
-                           "\(theme.rawValue): restore path would fall back to liquidGlass")
+                           "\(theme.rawValue): restore path would fall back to noir")
         }
     }
 

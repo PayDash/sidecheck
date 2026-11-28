@@ -2,7 +2,7 @@
 
 A tiny personal macOS menu-bar app: hover the pointer at the **middle-right edge** of any screen and a panel pops out — a full **app platform** with a tappable home screen, swappable widgets, and two themes.
 
-![liquid glass](docs/screenshots/theme-liquidglass.png)
+![noir home](docs/screenshots/theme-noir.png)
 
 ## The app platform
 
@@ -21,11 +21,10 @@ The panel is a tiny launcher/OS:
 
 ## Themes
 
-Three themes on one theme-agnostic base — each theme picks its own **frame size**, **home template** (icon tiles / terminal list), **icon corner radius**, and decorations (dock, search pill, header clock):
+Two themes on one theme-agnostic base — each theme picks its own **frame size**, **home template** (icon tiles / terminal list), **icon corner radius**, and decorations (dock, search pill, header clock):
 
 | Theme | Frame | Look |
 |---|---|---|
-| **Liquid Glass** | 380×680 | dark vibrancy + rising glass bubbles |
 | **Cyberdeck** | 380×680 | phosphor terminal, scanlines, `» TEXT MENU` home template |
 | **Noir** | 380×680 | black & white serif glow, drifting light fields, widgets stacked full-width, status-only color (green/yellow/red) |
 
@@ -122,7 +121,7 @@ SIDECHECK_AUTOSHOW=1 SIDECHECK_OPENAPP=settings .build/release/Sidecheck
 - [ ] Global hotkey to toggle the panel
 
 ---
-*v0.16.0 — **Clipboard, unlocked**: the clipboard app now captures images (thumbnail rows, hover previews, expandable previews) and copied files alongside text, with bump-to-top dedupe, a history-size setting (50/100/250), and a capture-pause switch in Settings. Previously: v0.15.0 shipped Noir, the third theme — black & white with a serif glow, status-only color, a drifting light-field background, monochrome app tiles, and home widgets stacked full-width. Still built by an agent and its human.* ⚡
+*v0.17.0 — **Liquid Glass retired**: the panel ships two themes now — Noir and Cyberdeck — on the same theme-agnostic `ThemeSpec` base (a persisted `liquidGlass` themeID and its wallpaper spec fall back cleanly). Previously: v0.16.0 — **Clipboard, unlocked**: images (thumbnails, hover previews, expandable rows) and copied files captured alongside text, with bump-to-top dedupe, a history-size setting, and a capture-pause switch. Before that: v0.15.0 shipped Noir — black & white serif glow, status-only color, drifting light fields, stacked full-width widgets. Still built by an agent and its human.* ⚡
 
 ## License
 

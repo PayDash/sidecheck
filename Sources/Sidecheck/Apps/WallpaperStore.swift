@@ -57,7 +57,7 @@ final class WallpaperStore: ObservableObject {
     }
 
     /// Out-of-box look per theme — declared in each ThemeSpec's
-    /// `defaultBackground` (liquidGlass bubbles / cyberdeck CRT).
+    /// `defaultBackground` (cyberdeck CRT / noir glow).
     static func defaultSpec(for theme: ThemeID) -> BackgroundSpec {
         BackgroundSpec(kind: theme.spec.defaultBackground)
     }

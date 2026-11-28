@@ -151,7 +151,7 @@ struct PanelBackgroundView: View {
     }
 }
 
-// MARK: - Glass bubbles (Liquid Glass native)
+// MARK: - Glass bubbles (wallpaper kind — was the removed Liquid Glass native)
 
 /// Translucent glass bubbles rising slowly over the vibrancy layer — soft
 /// bokeh light with no hard rims (a crisp rim reads as a solid ball against
