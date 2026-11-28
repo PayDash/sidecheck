@@ -51,9 +51,9 @@ struct HeardTrack: Codable, Identifiable {
 }
 
 /// The always-on listening history: every track the MusicStore poll observes
-/// (panel open or closed) accumulates here, with play counts. Also serves as
-/// the "This Mac" ListeningStatsProvider — Top/History/Stats work with zero
-/// setup, and stats.fm just enriches them.
+/// (panel open or closed) accumulates here, with play counts. Also feeds the
+/// Music app's stats tabs directly — Top/History/Stats work with zero setup,
+/// and stats.fm just enriches them.
 @MainActor
 final class ListeningStore: ObservableObject {
     static let historyKey = "listeningHistory"
@@ -181,26 +181,7 @@ final class ListeningStore: ObservableObject {
         dirty = true
     }
 
-    // MARK: ListeningStatsProvider (This Mac)
-
-    func recentStreams(limit: Int) async throws -> [StreamEntry] {
-        history.prefix(limit).map { entry in
-            StreamEntry(
-                id: "local-\(entry.key)",
-                title: entry.title,
-                artist: entry.artist,
-                album: entry.album.isEmpty ? nil : entry.album,
-                artworkURL: entry.artworkURL,
-                playedAt: entry.lastHeard,
-                duration: 0,
-                source: entry.player.isEmpty ? "This Mac" : entry.player
-            )
-        }
-    }
-
-    func topTracks(range: StatsRange) async throws -> [TrackRank] {
-        localTopTracks(range: range)
-    }
+    // MARK: Stats queries (read by the Music app's stats tabs)
 
     /// Sync variant for view bodies (local data is in-memory already).
     func localTopTracks(range: StatsRange) -> [TrackRank] {
@@ -212,10 +193,6 @@ final class ListeningStore: ObservableObject {
             .map {
                 TrackRank(id: $0.key, title: $0.title, artist: $0.artist, artworkURL: $0.artworkURL, playCount: $0.playCount)
             }
-    }
-
-    func topArtists(range: StatsRange) async throws -> [ArtistRank] {
-        localTopArtists(range: range)
     }
 
     func localTopArtists(range: StatsRange) -> [ArtistRank] {
@@ -233,14 +210,6 @@ final class ListeningStore: ObservableObject {
             .sorted { ($0.value.seconds, $0.value.plays) > ($1.value.seconds, $1.value.plays) }
             .prefix(8)
             .map { ArtistRank(id: $0.key.lowercased(), name: $0.key, artworkURL: $0.value.artwork, playCount: $0.value.plays) }
-    }
-
-    func summary(range: StatsRange) async throws -> ListenSummary? {
-        let cutoff = range.windowStart
-        let window = heard.values.filter { cutoff == nil || $0.lastHeard >= cutoff! }
-        let seconds = window.reduce(0) { $0 + $1.seconds }
-        let plays = window.reduce(0) { $0 + $1.playCount }
-        return ListenSummary(minutes: Int(seconds / 60), streams: plays)
     }
 
     /// Total tracked listening seconds (all time) for the Stats card.

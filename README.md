@@ -11,7 +11,7 @@ The panel is a tiny launcher/OS:
 - **Home screen** — 2–6 widget slots + an app grid (+ dock and search pill on themes that want them). Long-press anything → **edit mode**: rebind a widget slot to any app, reorder slots, remove them, hit Done.
 - **Apps** — tap an icon to open the full app page:
   - **Monitor** — CPU ring + per-core bars + history + **live temperature (SMC)**, Memory, Battery, Network, Disk, GPU (model identity; utilization isn't exposed by public macOS APIs), uptime
-  - **Clipboard** — everything you copy system-wide, captured automatically (strings/links, last 50), searchable, tap to re-copy; password fields (secure input) are never captured
+  - **Clipboard** — everything you copy system-wide, captured automatically: **text, links, images (with thumbnails + hover previews), and copied files**; searchable, tap to re-copy, long items expand in place; history size 50/100/250 and a capture-pause switch in Settings (password fields / secure input are never captured)
   - **Awake** — keep the Mac awake via `/usr/bin/caffeinate`: 1h / 2h / 4h / ∞ or a custom duration, countdown ring + optional home widget, "keep display awake" toggle. Lid closure survives on **AC power** (macOS blocks clamshell on battery — the app warns); sessions stop when Sidecheck quits
   - **Wallpaper** — per-theme backgrounds: the theme's animated look, any other theme's animated style, solid colors, gradient presets (+ angle), **pictures and videos with a pan/zoom crop editor** (drag + pinch/slider) so oversized media can be positioned exactly; videos loop muted (sound toggle) and pause while the panel is hidden; "apply to all themes" for one look everywhere
   - **Settings** — everything below
@@ -84,7 +84,7 @@ cp -R build/Sidecheck.app /Applications/   # to install
 - `AwakeStore.swift` — /usr/bin/caffeinate child process (`-i -m -s [-d] [-t sec]`), stale-PID cleanup on launch, stops on quit
 - `Apps/ScreenTimeStore.swift` — foreground-app usage tracker (NSWorkspace activations + 1 s heartbeat, CGEventSource idle pause, lock/sleep/fast-user-switch suspensions), per-day JSON in UserDefaults, 90-day retention; zero permissions
 - `Apps/ScreenTimeAppView.swift` — Today/Week dashboard (Canvas bar chart, hour/day drill-down, Most Used with LaunchServices icons)
-- `Apps/ClipboardStore.swift` — pasteboard change-count polling → 50-item history, persisted
+- `Apps/ClipboardStore.swift` — pasteboard change-count polling → text/image/file history (bump-to-top dedupe via content fingerprints, pausable), persisted to `~/Library/Application Support/Sidecheck/Clipboard/` (`history.json` + `images/` PNG cache with 256px thumbnails; the old `clipboardItems` UserDefaults blob migrates on first launch)
 - `Apps/WallpaperStore.swift` — per-theme `BackgroundSpec` persistence (`wallpaperSpecs`), image cache, looping AVPlayers. Kinds: bubbles/crt/glow/solid/gradient/picture/video (theme-native + blobs removed v0.9 — stale persisted kinds decode as bubbles; per-theme defaults via `defaultSpec(for:)`). The custom color picker orders `NSColorPanel` front directly with a target/action bridge + `NSApp.activate` — a well click in the non-activating panel never opens it otherwise; while open, the edge tracker vetoes auto-hide
 - `Backgrounds.swift` — spec-driven `PanelBackgroundView` (bubbles / CRT / solid / gradient / picture / video), glass bubbles, gradient presets
 - `Apps/AppViews.swift` — full app pages + IORegistry GPU name helper
@@ -101,7 +101,7 @@ cp -R build/Sidecheck.app /Applications/   # to install
 - `Apps/StatsFmProvider.swift` — optional stats.fm backend (username + optional personal token, nothing hardcoded); public `streams/recent` + `top/*` endpoints, lowercase range values, TTL cache, ISO-fractional date decoding
 - `Apps/TokscaleStore.swift` — shells out to [tokscale](https://github.com/junhoyeo/tokscale) (`models --json --group-by …` for sessions/projects/models, `graph --output` for the all-time daily trend); resolution chain PATH → bunx → npx → TUI-cache fallback; scans run on a background queue, gated to panel-visible; **per-range memoization (60 s TTL)** — range switches render the cached snapshot instantly and stale ones refresh behind the scenes (only the Rescan button forces); no persistence — tokscale owns the data
 - Home screen slot count 1 = one full-width widget slot; Monitor/Battery/Screen Time/Tokens/Music have wide variants (`WidgetKind.wideWidget`). Noir (`stacksWideWidgets`) renders **every** slot as a stacked full-width card and unlocks all 6 slots. Classic themes render **hero cards**: the row claims up to ~30% of the frame (`HomeScreen.heroHeight`), each widget's visuals scale with it (`widgetScale` environment), and MeterBar renders per theme — smooth glass capsules vs Cyberdeck's segmented phosphor bars (`ThemeSpec.meterSegments`). Noir widgets are typographic serif (`typographicWidgets`): Monitor drops the ring for the big value, Battery is a type-first card, Screen Time lists the top 3 apps, Tokens leads with today's usage, Performance shows the impact estimate
-- Panel settings persist: `themeID`, `panelScale`, `panelAnimationStyle`, `panelAnimationSpeed`, `homeSlotCount`, `homeWidgetSlots`, `wallpaperSpecs`, `hotZoneWidth`, `hotZoneSpan`, `showDwellDelay`, `hideDwellDelay`, `lowBatteryAlertsEnabled`, `clipboardItems`, `screenTimeDays`, `screenTimeEnabled`, `screenTimeIdleMinutes`, `awakeKeepsDisplay`, `awakePID`
+- Panel settings persist: `themeID`, `panelScale`, `panelAnimationStyle`, `panelAnimationSpeed`, `homeSlotCount`, `homeWidgetSlots`, `wallpaperSpecs`, `hotZoneWidth`, `hotZoneSpan`, `showDwellDelay`, `hideDwellDelay`, `lowBatteryAlertsEnabled`, `clipboardHistorySize`, `clipboardPaused`, `screenTimeDays`, `screenTimeEnabled`, `screenTimeIdleMinutes`, `awakeKeepsDisplay`, `awakePID` (clipboard *history* itself lives in the Application Support file store, not defaults)
 
 ## Dev/test hooks
 
@@ -122,4 +122,8 @@ SIDECHECK_AUTOSHOW=1 SIDECHECK_OPENAPP=settings .build/release/Sidecheck
 - [ ] Global hotkey to toggle the panel
 
 ---
-*v0.15.0 — **Noir**, the third theme: black & white with a serif glow, status-only color (green charging / yellow hot / red critical), a drifting light-field background (`glow` kind), monochrome app tiles, and home widgets stacked full-width (2–6 of them). The home header trades the wordmark for a centered live clock. Music's wide widget trades its play badge for an animated equalizer, the Music app drops the player tag, Tokens' long widget tightens to usage + cache hit, and the Wallpaper/Disk/Settings home widgets are removed. Plus the polish: typographic widgets, memory visualizer fixes, Tokens per-range caching. Still built by an agent and its human.* ⚡
+*v0.16.0 — **Clipboard, unlocked**: the clipboard app now captures images (thumbnail rows, hover previews, expandable previews) and copied files alongside text, with bump-to-top dedupe, a history-size setting (50/100/250), and a capture-pause switch in Settings. Previously: v0.15.0 shipped Noir, the third theme — black & white with a serif glow, status-only color, a drifting light-field background, monochrome app tiles, and home widgets stacked full-width. Still built by an agent and its human.* ⚡
+
+## License
+
+MIT — see [LICENSE](LICENSE).

@@ -101,11 +101,6 @@ final class MusicStore: ObservableObject {
         }
     }
 
-    func stopPolling() {
-        timer?.invalidate()
-        timer = nil
-    }
-
     /// Position including client-side interpolation since the last poll.
     func positionNow() -> Double {
         guard let track else { return 0 }

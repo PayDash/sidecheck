@@ -64,11 +64,12 @@ final class WallpaperStore: ObservableObject {
 
     func set(_ spec: BackgroundSpec, for theme: ThemeID) {
         specs[theme] = spec
-        // Evict players this spec no longer needs — a video that was replaced
-        // (or a switch away from video entirely) releases its buffers here.
-        // A still-mounted VideoLayerNSView retains its player until SwiftUI
+        // Evict media this spec no longer needs — a replaced video releases
+        // its buffers here, a replaced picture leaves the image cache. A
+        // still-mounted VideoLayerNSView retains its player until SwiftUI
         // reassigns it, so nothing freezes mid-transition.
         Self.releaseVideoPlayers(except: Self.videoURL(for: spec))
+        Self.releaseImageCache(except: spec.kind == .image ? spec.filePath : nil)
     }
 
     func reset(for theme: ThemeID) {
@@ -98,9 +99,21 @@ final class WallpaperStore: ObservableObject {
         return image
     }
 
+    /// Drops cached pictures no spec still references — the image twin of
+    /// `releaseVideoPlayers` (a discarded photo would otherwise stay decoded
+    /// in memory for the app's lifetime).
+    static func releaseImageCache(except keep: String?) {
+        guard let keep else {
+            imageCache.removeAll()
+            return
+        }
+        imageCache = imageCache.filter { $0.key == keep }
+    }
+
     func applyToAllThemes(_ spec: BackgroundSpec) {
         for theme in ThemeID.allCases { specs[theme] = spec }
         Self.releaseVideoPlayers(except: Self.videoURL(for: spec))
+        Self.releaseImageCache(except: spec.kind == .image ? spec.filePath : nil)
     }
 
     // MARK: - Video players

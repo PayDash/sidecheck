@@ -1,11 +1,12 @@
 import Foundation
 
-// MARK: - Listening stats provider layer
+// MARK: - Listening stats data layer
 //
-// The Music app's stats tabs render any `ListeningStatsProvider`. Two ship:
-// the always-on local history (ListeningStore) and stats.fm
-// (StatsFmProvider) — new backends (Last.fm, Apple Music replay, …) plug in
-// by conforming. Nothing about stats.fm is hardcoded outside its own file.
+// Shared view models for the Music app's stats tabs. Two backends fill
+// them: the always-on local history (ListeningStore) and stats.fm
+// (StatsFmProvider) — new backends (Last.fm, Apple Music replay, …)
+// implement the same queries. Nothing about stats.fm is hardcoded outside
+// its own file.
 
 /// How far back a stats query looks. Raw values are stats.fm's lowercase
 /// query parameters; local aggregation maps them to windows.
@@ -80,14 +81,4 @@ struct ListenSummary {
 /// History list and to aggregate plays by song).
 func trackMergeKey(title: String, artist: String) -> String {
     "\(title.lowercased())|\(artist.lowercased())"
-}
-
-protocol ListeningStatsProvider {
-    var id: String { get }
-    var displayName: String { get }
-    var isConfigured: Bool { get }
-    func topTracks(range: StatsRange) async throws -> [TrackRank]
-    func topArtists(range: StatsRange) async throws -> [ArtistRank]
-    func recentStreams(limit: Int) async throws -> [StreamEntry]
-    func summary(range: StatsRange) async throws -> ListenSummary?
 }

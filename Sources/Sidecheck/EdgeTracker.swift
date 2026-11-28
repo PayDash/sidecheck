@@ -39,18 +39,6 @@ final class EdgeTracker {
         isRunning = true
     }
 
-    func stop() {
-        isRunning = false
-        if let globalMonitor { NSEvent.removeMonitor(globalMonitor) }
-        if let localMonitor { NSEvent.removeMonitor(localMonitor) }
-        globalMonitor = nil
-        localMonitor = nil
-        showTimer?.invalidate()
-        hideTimer?.invalidate()
-        showTimer = nil
-        hideTimer = nil
-    }
-
     private func handlePointerMove() {
         let location = NSEvent.mouseLocation
 

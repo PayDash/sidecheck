@@ -1,9 +1,9 @@
 import SwiftUI
 
 /// The Music app: now-playing + transport, then listening stats — History,
-/// Top artists/tracks, and summary Stats. Data comes from any
-/// ListeningStatsProvider: the local history store always, stats.fm when
-/// connected (username + optional token, nothing hardcoded).
+/// Top artists/tracks, and summary Stats. Two backends fill the same view
+/// models: the local history store always, stats.fm when connected
+/// (username + optional token, nothing hardcoded).
 struct MusicAppView: View {
     @Environment(\.theme) private var theme
     @EnvironmentObject var music: MusicStore
@@ -719,14 +719,17 @@ private struct RemoteThumb: View {
 @MainActor
 final class ArtworkCache {
     static let shared = ArtworkCache()
-    private var cache: [String: NSImage] = [:]
+    /// NSCache evicts under memory pressure — a dictionary would keep every
+    /// cover ever browsed alive for the app's lifetime.
+    private let cache = NSCache<NSString, NSImage>()
 
     func load(_ urlString: String) async -> NSImage? {
-        if let cached = cache[urlString] { return cached }
+        let key = urlString as NSString
+        if let cached = cache.object(forKey: key) { return cached }
         guard let url = URL(string: urlString) else { return nil }
         guard let (data, _) = try? await URLSession.shared.data(from: url),
               let image = NSImage(data: data) else { return nil }
-        cache[urlString] = image
+        cache.setObject(image, forKey: key)
         return image
     }
 }

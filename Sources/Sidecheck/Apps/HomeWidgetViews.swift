@@ -718,6 +718,91 @@ struct ScreenTimeHomeWidget: View {
     }
 }
 
+/// Full-width clipboard widget (1-slot home): latest copy as the hero line.
+struct ClipboardWideWidget: View {
+    @Environment(\.widgetScale) private var widgetScale
+    @Environment(\.theme) private var theme
+    @EnvironmentObject var clipboard: ClipboardStore
+
+    var body: some View {
+        if theme.typographicWidgets {
+            noirWide
+        } else {
+            classicWide
+        }
+    }
+
+    /// Noir stacked home: serif "Latest" label + the copy as the hero value,
+    /// history count on the right.
+    @ViewBuilder
+    private var noirWide: some View {
+        if let latest = clipboard.items.first {
+            HStack(alignment: .center, spacing: 16) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Latest")
+                        .font(.system(size: 9, weight: .medium, design: theme.fontDesign))
+                        .tracking(1.4)
+                        .foregroundStyle(theme.textTertiary)
+                    Text(latest.displayTitle)
+                        .font(.system(size: 17, weight: .regular, design: theme.fontDesign))
+                        .foregroundStyle(theme.textPrimary)
+                        .themeGlow(theme)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text("\(clipboard.items.count)")
+                        .font(.system(size: 22, weight: .regular, design: theme.fontDesign))
+                        .monospacedDigit()
+                        .foregroundStyle(theme.textSecondary)
+                        .themeGlow(theme)
+                        .contentTransition(.numericText())
+                    Text("copies")
+                        .font(.system(size: 10.5, design: theme.fontDesign))
+                        .foregroundStyle(theme.textTertiary)
+                }
+            }
+        } else {
+            Text("Copies land here automatically")
+                .font(.system(size: 11))
+                .foregroundStyle(theme.textTertiary)
+        }
+    }
+
+    private var classicWide: some View {
+        Group {
+            if let latest = clipboard.items.first {
+                HStack(spacing: 14) {
+                    Image(systemName: "doc.on.clipboard")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(theme.accent)
+                        .frame(width: 34 * widgetScale, height: 34 * widgetScale)
+                        .background(theme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(latest.displayTitle)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(theme.textPrimary)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        Text("\(clipboard.items.count) in history · \(Text(latest.date, format: .relative(presentation: .named)))")
+                            .font(.system(size: 10))
+                            .monospacedDigit()
+                            .foregroundStyle(theme.textTertiary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    Spacer()
+                }
+            } else {
+                Text("Copies land here automatically")
+                    .font(.system(size: 11))
+                    .foregroundStyle(theme.textTertiary)
+            }
+        }
+    }
+}
+
 struct ClipboardHomeWidget: View {
     @Environment(\.theme) private var theme
     @EnvironmentObject var clipboard: ClipboardStore
@@ -726,15 +811,21 @@ struct ClipboardHomeWidget: View {
         if let latest = clipboard.items.first {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: latest.text.lowercased().hasPrefix("http") ? "link" : "doc.on.doc")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(theme.accent)
-                        .padding(.top, 2)
-                    Text(latest.text)
-                        .font(.system(size: 11))
-                        .foregroundStyle(theme.textPrimary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
+                    latestIcon(latest)
+                    if latest.kind == .image, let width = latest.pixelWidth, let height = latest.pixelHeight, width > 0 {
+                        Text("Image \(width) × \(height)")
+                            .font(.system(size: 11))
+                            .monospacedDigit()
+                            .foregroundStyle(theme.textPrimary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    } else {
+                        Text(latest.displayTitle)
+                            .font(.system(size: 11))
+                            .foregroundStyle(theme.textPrimary)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                    }
                 }
                 Text("\(clipboard.items.count) in history · \(Text(latest.date, format: .relative(presentation: .named)))")
                     .font(.system(size: 10))
@@ -745,6 +836,46 @@ struct ClipboardHomeWidget: View {
             Text("Copies land here automatically")
                 .font(.system(size: 11))
                 .foregroundStyle(theme.textTertiary)
+        }
+    }
+
+    @ViewBuilder
+    private func latestIcon(_ latest: ClipboardStore.Item) -> some View {
+        switch latest.kind {
+        case .text:
+            Image(systemName: latest.text.lowercased().hasPrefix("http") ? "link" : "doc.on.doc")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(theme.accent)
+                .padding(.top, 2)
+        case .image:
+            if let thumbnail = clipboard.thumbnail(for: latest) {
+                Image(nsImage: thumbnail)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 16, height: 16)
+                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .strokeBorder(theme.cardStroke, lineWidth: 1))
+                    .padding(.top, 1)
+            } else {
+                Image(systemName: "photo")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(theme.accent)
+                    .padding(.top, 2)
+            }
+        case .files:
+            if let icon = clipboard.fileIcon(for: latest) {
+                Image(nsImage: icon)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 15, height: 15)
+                    .padding(.top, 2)
+            } else {
+                Image(systemName: "doc.on.doc")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(theme.accent)
+                    .padding(.top, 2)
+            }
         }
     }
 }

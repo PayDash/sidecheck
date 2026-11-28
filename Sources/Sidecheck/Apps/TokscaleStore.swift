@@ -638,11 +638,6 @@ final class TokscaleStore: ObservableObject {
         }
     }
 
-    func stopPolling() {
-        timer?.invalidate()
-        timer = nil
-    }
-
     private func poll() {
         guard visibilityProvider?() ?? false else { return }
         scanIfStale()

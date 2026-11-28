@@ -45,6 +45,8 @@ final class StatsStore: ObservableObject {
     private var previousLoads: [CPULoad]?
     private var previousNet: (rx: UInt64, tx: UInt64, at: Date)?
     private var lastSampleAt = Date.distantPast
+    /// Interval the most recent sample was gated by (2 s fast / 10 s throttled).
+    private var lastSampleInterval: TimeInterval = 2
 
     /// Performance features drive the sampling cadence (2 s fast / 10 s
     /// throttled). Wired in PanelController.init.
@@ -52,6 +54,13 @@ final class StatsStore: ObservableObject {
 
     /// Diagnostics: sampling runs only while the panel is visible.
     var isSampling: Bool { timer != nil }
+
+    /// Span of the rolling history, for the card captions. Samples sit one
+    /// `lastSampleInterval` apart, so the window is exact while the cadence
+    /// is uniform and approximate right after a performance-mode flip.
+    var historyWindowSeconds: Int {
+        Int(Double(cpuHistory.count) * lastSampleInterval)
+    }
 
     struct CPULoad {
         var user: UInt64 = 0
@@ -85,9 +94,11 @@ final class StatsStore: ObservableObject {
         // Performance cadence: 2 s with fastStatsPolling, 10 s without. The
         // timer stays at 2 s and throttles here, so no restart is needed.
         let fast = featuresProvider?().contains(.fastStatsPolling) ?? true
+        let interval: TimeInterval = fast ? 2.0 : 10.0
         let now = Date()
-        guard now.timeIntervalSince(lastSampleAt) >= (fast ? 1.9 : 9.9) else { return }
+        guard now.timeIntervalSince(lastSampleAt) >= interval - 0.1 else { return }
         lastSampleAt = now
+        lastSampleInterval = interval
 
         // SIDECHECK_SAMPLETIME=1: report any sampling step slower than 25 ms
         // (hunting the transition stalls; remove when done).

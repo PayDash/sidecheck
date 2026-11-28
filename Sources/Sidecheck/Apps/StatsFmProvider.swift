@@ -1,4 +1,50 @@
 import Foundation
+import Security
+
+// MARK: - Keychain (the stats.fm token is a secret — not defaults material)
+
+/// Generic-password wrapper for the stats.fm token. Ad-hoc/bundled builds
+/// have keychain access; some unbundled dev builds don't — `save` reports
+/// failure so callers can fall back to defaults instead of silently losing
+/// persistence.
+private enum StatsFmKeychain {
+    static let service = "sidecheck.statsfm"
+
+    private static func baseQuery() -> [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: "token",
+        ]
+    }
+
+    static func load() -> String? {
+        var query = baseQuery()
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    @discardableResult
+    static func save(_ value: String) -> Bool {
+        let data = Data(value.utf8)
+        let status = SecItemUpdate(baseQuery() as CFDictionary,
+                                   [kSecValueData as String: data] as CFDictionary)
+        if status == errSecSuccess { return true }
+        guard status == errSecItemNotFound else { return false }
+        var add = baseQuery()
+        add[kSecValueData as String] = data
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+    }
+
+    static func delete() {
+        SecItemDelete(baseQuery() as CFDictionary)
+    }
+}
 
 // stats.fm timestamps are ISO8601, sometimes with fractional seconds. The
 // formatters and decoder live at file scope: ISO8601DateFormatter is
@@ -70,7 +116,15 @@ final class StatsFmProvider: ObservableObject {
     @Published var token: String {
         didSet {
             if token != oldValue {
-                UserDefaults.standard.set(token, forKey: Self.tokenKey)
+                // Secret — keychain, not defaults. Keychain-less
+                // environments (some unbundled dev builds) keep the legacy
+                // defaults copy so the token still persists.
+                if token.isEmpty {
+                    StatsFmKeychain.delete()
+                    UserDefaults.standard.removeObject(forKey: Self.tokenKey)
+                } else if !StatsFmKeychain.save(token) {
+                    UserDefaults.standard.set(token, forKey: Self.tokenKey)
+                }
                 invalidateCache()
                 connectedUser = nil
             }
@@ -89,7 +143,17 @@ final class StatsFmProvider: ObservableObject {
     init() {
         let defaults = UserDefaults.standard
         username = defaults.string(forKey: Self.usernameKey) ?? ""
-        token = defaults.string(forKey: Self.tokenKey) ?? ""
+        // The token moved from defaults (a plain plist) to the keychain;
+        // migrate a legacy copy on first launch and scrub it. When the
+        // keychain is unavailable, the defaults copy stays and keeps working.
+        if let legacy = defaults.string(forKey: Self.tokenKey), !legacy.isEmpty {
+            token = legacy
+            if StatsFmKeychain.save(legacy) {
+                defaults.removeObject(forKey: Self.tokenKey)
+            }
+        } else {
+            token = StatsFmKeychain.load() ?? defaults.string(forKey: Self.tokenKey) ?? ""
+        }
     }
 
     // MARK: Connect
@@ -119,7 +183,7 @@ final class StatsFmProvider: ObservableObject {
         }
     }
 
-    // MARK: ListeningStatsProvider
+    // MARK: Stats queries
 
     func topTracks(range: StatsRange) async throws -> [TrackRank] {
         let data = try await cached("/users/\(username)/top/tracks", range: range, ttl: 1800)

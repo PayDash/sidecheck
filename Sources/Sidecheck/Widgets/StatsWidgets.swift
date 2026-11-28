@@ -56,7 +56,7 @@ struct CPUCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 Sparkline(values: stats.cpuHistory)
-                Text("\(stats.cpuCores.count) cores · last \(stats.cpuHistory.count)s")
+                Text("\(stats.cpuCores.count) cores · last \(stats.historyWindowSeconds)s")
                     .font(.system(size: 10))
                     .foregroundStyle(theme.textTertiary)
             }

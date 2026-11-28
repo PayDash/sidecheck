@@ -29,10 +29,13 @@ struct SettingsView: View {
                 sectionLabel("Alerts")
                 alertControls
 
+                sectionLabel("Clipboard")
+                clipboardControls
+
                 sectionLabel("Diagnostics")
                 diagnosticsControls
 
-                Text("Sidecheck v0.15.0 — Noir theme, stacked widgets, widget redesigns")
+                Text("Sidecheck v0.16.0 — Clipboard: images, files, pause")
                     .font(.system(size: 10))
                     .foregroundStyle(theme.textTertiary)
                     .frame(maxWidth: .infinity, alignment: .center)
@@ -291,6 +294,76 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: Clipboard
+
+    private var clipboardControls: some View {
+        VStack(spacing: 8) {
+            ThemedCard {
+                HStack(spacing: 10) {
+                    Image(systemName: "doc.on.clipboard")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(theme.accent)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("History size")
+                            .font(.system(size: 13))
+                            .foregroundStyle(theme.textPrimary)
+                        Text("Keep the last N copies")
+                            .font(.system(size: 10))
+                            .foregroundStyle(theme.textTertiary)
+                    }
+                    Spacer()
+                    HStack(spacing: 6) {
+                        ForEach(ClipboardStore.sizeOptions, id: \.self) { size in
+                            sizePill(size)
+                        }
+                    }
+                }
+            }
+            ThemedCard {
+                HStack(spacing: 10) {
+                    Image(systemName: controller.clipboard.isPaused ? "pause.circle.fill" : "arrow.right.doc.on.clipboard")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(theme.accent)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Capture copies")
+                            .font(.system(size: 13))
+                            .foregroundStyle(theme.textPrimary)
+                        Text(controller.clipboard.isPaused
+                             ? "Paused — copies are not being saved"
+                             : "Save everything you copy system-wide")
+                            .font(.system(size: 10))
+                            .foregroundStyle(theme.textTertiary)
+                    }
+                    Spacer()
+                    // ON = capturing; pause absorbs changes so resuming
+                    // never replays copies made while paused.
+                    ThemeSwitch(isOn: Binding(
+                        get: { !controller.clipboard.isPaused },
+                        set: { controller.clipboard.isPaused = !$0 }
+                    ))
+                }
+            }
+        }
+    }
+
+    private func sizePill(_ size: Int) -> some View {
+        let isSelected = controller.clipboard.historySize == size
+        return Button {
+            controller.clipboard.historySize = size
+        } label: {
+            Text("\(size)")
+                .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
+                .monospacedDigit()
+                .foregroundStyle(isSelected ? theme.textPrimary : theme.textSecondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(isSelected ? theme.accent.opacity(0.18) : theme.cardFill, in: Capsule())
+                .overlay(Capsule().strokeBorder(isSelected ? theme.accent.opacity(0.5) : theme.cardStroke, lineWidth: 1))
+        }
+        .buttonStyle(.pressable)
+        .help("Keep the last \(size) copies")
+    }
+
     // MARK: Diagnostics
 
     private var diagnosticsControls: some View {
@@ -363,7 +436,11 @@ struct SettingsView: View {
                 healthRow("Edge tracker", controller.edgeTracker.isRunning ? "Active" : "STOPPED",
                           ok: controller.edgeTracker.isRunning)
                 healthRow("Clipboard capture",
-                          controller.clipboard.isPolling ? "On · \(controller.clipboard.items.count) items" : "OFF",
+                          controller.clipboard.isPolling
+                              ? (controller.clipboard.isPaused
+                                 ? "Paused · \(controller.clipboard.items.count) items"
+                                 : "On · \(controller.clipboard.items.count) items")
+                              : "OFF",
                           ok: controller.clipboard.isPolling)
                 healthRow("Stats sampling",
                           controller.statsStore.isSampling ? "Active (visible)" : "Idle (hidden)",

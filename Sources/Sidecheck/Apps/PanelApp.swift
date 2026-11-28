@@ -112,6 +112,7 @@ enum WidgetKind: String, CaseIterable, Identifiable {
         switch self {
         case .monitor: MonitorWideWidget()
         case .battery: BatteryWideWidget()
+        case .clipboard: ClipboardWideWidget()
         case .screenTime: ScreenTimeWideWidget()
         case .tokens: TokenWideWidget()
         case .music: MusicWideWidget()
