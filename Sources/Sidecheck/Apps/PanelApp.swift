@@ -28,6 +28,7 @@ enum WidgetKind: String, CaseIterable, Identifiable {
     case screenTime
     case tokens
     case music
+    case listening
     case performance
 
     var id: String { rawValue }
@@ -39,7 +40,7 @@ enum WidgetKind: String, CaseIterable, Identifiable {
         case .awake: .awake
         case .screenTime: .screenTime
         case .tokens: .tokens
-        case .music: .music
+        case .music, .listening: .music
         case .performance: .performance
         }
     }
@@ -55,6 +56,7 @@ enum WidgetKind: String, CaseIterable, Identifiable {
         case .screenTime: "Screen Time"
         case .tokens: "Tokens"
         case .music: "Music"
+        case .listening: "Listening"
         case .performance: "Performance"
         }
     }
@@ -70,6 +72,7 @@ enum WidgetKind: String, CaseIterable, Identifiable {
         case .screenTime: "hourglass"
         case .tokens: "flame.fill"
         case .music: "music.note"
+        case .listening: "music.note.list"
         case .performance: "bolt.fill"
         }
     }
@@ -85,6 +88,7 @@ enum WidgetKind: String, CaseIterable, Identifiable {
         case .screenTime: .indigo
         case .tokens: .cyan
         case .music: .red
+        case .listening: .pink
         case .performance: .yellow
         }
     }
@@ -102,6 +106,7 @@ enum WidgetKind: String, CaseIterable, Identifiable {
         case .screenTime: ScreenTimeHomeWidget()
         case .tokens: TokenHomeWidget()
         case .music: MusicHomeWidget()
+        case .listening: ListeningHomeWidget()
         case .performance: PerformanceHomeWidget()
         }
     }
@@ -116,6 +121,7 @@ enum WidgetKind: String, CaseIterable, Identifiable {
         case .screenTime: ScreenTimeWideWidget()
         case .tokens: TokenWideWidget()
         case .music: MusicWideWidget()
+        case .listening: ListeningWideWidget()
         default: homeWidget
         }
     }

@@ -50,14 +50,73 @@ struct HeardTrack: Codable, Identifiable {
     }
 }
 
+/// One day's listening totals, for the Listening widget's week/today recap.
+/// Lifetime per-track seconds (HeardTrack) can't answer "how much this week"
+/// honestly — a track first heard yesterday carries its all-time seconds — so
+/// per-day buckets accumulate alongside the history.
+struct DayTrack: Codable {
+    var seconds: Double = 0
+    var plays: Int = 0
+
+    private enum CodingKeys: String, CodingKey { case seconds, plays }
+
+    init(seconds: Double = 0, plays: Int = 0) {
+        self.seconds = seconds
+        self.plays = plays
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        seconds = try container.decodeIfPresent(Double.self, forKey: .seconds) ?? 0
+        plays = try container.decodeIfPresent(Int.self, forKey: .plays) ?? 0
+    }
+}
+
+struct DayListen: Codable {
+    var seconds: Double = 0
+    var plays: Int = 0
+    var tracks: [String: DayTrack] = [:]
+
+    private enum CodingKeys: String, CodingKey { case seconds, plays, tracks }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        seconds = try container.decodeIfPresent(Double.self, forKey: .seconds) ?? 0
+        plays = try container.decodeIfPresent(Int.self, forKey: .plays) ?? 0
+        tracks = try container.decodeIfPresent([String: DayTrack].self, forKey: .tracks) ?? [:]
+    }
+}
+
+/// One widget-ready read of the recap: week window (last 7 days), today so
+/// far, and lifetime totals for the all-time fallback.
+struct ListeningRecap {
+    var weekSeconds: Double = 0
+    var weekPlays: Int = 0
+    var weekTop: (title: String, plays: Int)?
+    var todaySeconds: Double = 0
+    var todayPlays: Int = 0
+    var allTimeSeconds: Double = 0
+    var allTimeTracks: Int = 0
+
+    /// The hero: this week's minutes, or lifetime when the week is empty.
+    var heroSeconds: Double { weekSeconds > 0 ? weekSeconds : allTimeSeconds }
+    /// True when neither the week nor the lifetime has any listening at all.
+    var isEmpty: Bool { allTimeSeconds <= 0 && allTimeTracks == 0 }
+}
+
 /// The always-on listening history: every track the MusicStore poll observes
 /// (panel open or closed) accumulates here, with play counts. Also feeds the
 /// Music app's stats tabs directly — Top/History/Stats work with zero setup,
-/// and stats.fm just enriches them.
+/// and stats.fm just enriches them. Per-day buckets (ListeningStore.dailyKey)
+/// feed the Listening home widget's week/today recap.
 @MainActor
 final class ListeningStore: ObservableObject {
     static let historyKey = "listeningHistory"
+    static let dailyKey = "listeningDaily"
     static let retentionDays = 180
+    static let dailyRetentionDays = 90
     static let capacity = 500
     /// A session must reach this to count as a play (skips skipped songs).
     private static let minPlaySeconds: Double = 20
@@ -65,6 +124,8 @@ final class ListeningStore: ObservableObject {
     @Published private(set) var history: [HeardTrack] = [] // lastHeard desc
 
     private var heard: [String: HeardTrack] = [:]
+    /// Per-day listening totals ("yyyy-MM-dd") for the Listening widget.
+    private var daily: [String: DayListen] = [:]
     /// The track currently accumulating (kept whole — its duration caps the
     /// session, including the gap slice credited when the session ends).
     private var currentTrack: TrackInfo?
@@ -86,6 +147,11 @@ final class ListeningStore: ObservableObject {
             ?? defaults.string(forKey: Self.historyKey)?.data(using: .utf8),
            let saved = try? JSONDecoder().decode([String: HeardTrack].self, from: data) {
             heard = saved
+        }
+        if let data = defaults.data(forKey: Self.dailyKey)
+            ?? defaults.string(forKey: Self.dailyKey)?.data(using: .utf8),
+           let saved = try? JSONDecoder().decode([String: DayListen].self, from: data) {
+            daily = saved
         }
         prune()
         republishHistory()
@@ -164,6 +230,7 @@ final class ListeningStore: ObservableObject {
         currentSessionSeconds += credited
         entry.lastHeard = date
         heard[key] = entry
+        recordDaily(seconds: credited, key: key, at: date)
         dirty = true
     }
 
@@ -177,8 +244,24 @@ final class ListeningStore: ObservableObject {
         entry.playCount += 1
         entry.lastHeard = date
         heard[key] = entry
+        recordDaily(seconds: 0, key: key, at: date, plays: 1)
         currentSessionSeconds = 0
         dirty = true
+    }
+
+    /// Folds credited seconds / finished plays into the per-day bucket the
+    /// Listening widget reads. A slice crossing midnight lands wholly in the
+    /// slice's END day (≤30 s of drift, invisible in a minutes-scale widget).
+    private func recordDaily(seconds: Double, key: String, at date: Date, plays: Int = 0) {
+        let dayKey = ScreenTimeStore.dayKey(date)
+        var day = daily[dayKey] ?? DayListen()
+        day.seconds += seconds
+        day.plays += plays
+        var track = day.tracks[key] ?? DayTrack()
+        track.seconds += seconds
+        track.plays += plays
+        day.tracks[key] = track
+        daily[dayKey] = day
     }
 
     // MARK: Stats queries (read by the Music app's stats tabs)
@@ -219,6 +302,50 @@ final class ListeningStore: ObservableObject {
 
     var totalTrackCount: Int { heard.count }
 
+    // MARK: Listening-widget recap
+
+    /// One read for the Listening widget: last-7-day totals (day-keyed, so
+    /// the window rolls at midnight), today so far, and lifetime fallbacks.
+    func recap(now: Date = Date()) -> ListeningRecap {
+        var recap = ListeningRecap()
+        recap.allTimeSeconds = totalTrackedSeconds
+        recap.allTimeTracks = totalTrackCount
+
+        let calendar = Calendar.current
+        let todayKey = ScreenTimeStore.dayKey(now)
+        let weekKeys = Set(((-6)...0).compactMap {
+            calendar.date(byAdding: .day, value: $0, to: calendar.startOfDay(for: now))
+        }.map { ScreenTimeStore.dayKey($0) })
+
+        var trackPlays: [String: Int] = [:]
+        var trackSeconds: [String: Double] = [:]
+        for (key, day) in daily where weekKeys.contains(key) {
+            recap.weekSeconds += day.seconds
+            recap.weekPlays += day.plays
+            for (trackKey, track) in day.tracks {
+                trackPlays[trackKey] = (trackPlays[trackKey] ?? 0) + track.plays
+                trackSeconds[trackKey] = (trackSeconds[trackKey] ?? 0) + track.seconds
+            }
+            if key == todayKey {
+                recap.todaySeconds = day.seconds
+                recap.todayPlays = day.plays
+            }
+        }
+
+        // Week's top track by plays (seconds break ties). Display title comes
+        // from the history entry when it still exists; the key's own title
+        // field covers pruned entries.
+        if let topKey = trackPlays.max(by: {
+            ($0.value, trackSeconds[$0.key] ?? 0) < ($1.value, trackSeconds[$1.key] ?? 0)
+        })?.key {
+            let title = heard[topKey]?.title
+                ?? topKey.split(separator: "|").dropFirst(1).first.map(String.init)
+                ?? topKey
+            recap.weekTop = (title, trackPlays[topKey] ?? 0)
+        }
+        return recap
+    }
+
     // MARK: Persistence
 
     func flushNow() {
@@ -235,6 +362,9 @@ final class ListeningStore: ObservableObject {
         if let data = try? JSONEncoder().encode(heard) {
             defaults.set(data, forKey: Self.historyKey)
         }
+        if let data = try? JSONEncoder().encode(daily) {
+            defaults.set(data, forKey: Self.dailyKey)
+        }
     }
 
     private func prune() {
@@ -247,6 +377,12 @@ final class ListeningStore: ObservableObject {
         if heard.count > Self.capacity {
             let keep = Set(heard.values.sorted { $0.lastHeard > $1.lastHeard }.prefix(Self.capacity).map(\.key))
             heard = heard.filter { keep.contains($0.key) }
+            changed = true
+        }
+        // Daily buckets: the widget reads a 7-day window — 90 days is headroom.
+        let dailyCutoff = Calendar.current.date(byAdding: .day, value: -Self.dailyRetentionDays, to: Date()).map { ScreenTimeStore.dayKey($0) }
+        for key in daily.keys where key < dailyCutoff ?? "" {
+            daily.removeValue(forKey: key)
             changed = true
         }
         if changed { dirty = true } // a pruned-only change must still persist

@@ -930,37 +930,35 @@ struct TopProcessesHomeWidget: View {
 struct MusicHomeWidget: View {
     @Environment(\.widgetScale) private var widgetScale
     @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject var music: MusicStore
 
     var body: some View {
-        if let track = music.track {
-            // Artwork on top, text below at full card width — hero-card
-            // layout; titles get room instead of fighting the artwork.
-            VStack(alignment: .leading, spacing: 8) {
-                artworkThumb
-                    .frame(width: 44 * widgetScale, height: 44 * widgetScale)
-                Text(track.title)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(theme.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Text(track.artist)
-                    .font(.system(size: 10))
-                    .foregroundStyle(theme.textTertiary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-        } else {
-            HStack(spacing: 8) {
-                Image(systemName: "music.note")
-                    .font(.system(size: 14))
-                    .foregroundStyle(theme.textTertiary)
-                Text("Nothing playing")
-                    .font(.system(size: 11))
-                    .foregroundStyle(theme.textTertiary)
-                Spacer()
+        Group {
+            if let track = music.track {
+                // Artwork on top, text below at full card width — hero-card
+                // layout; titles get room instead of fighting the artwork.
+                VStack(alignment: .leading, spacing: 8) {
+                    artworkThumb
+                        .frame(width: 44 * widgetScale, height: 44 * widgetScale)
+                    Text(track.title)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(theme.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Text(track.artist)
+                        .font(.system(size: 10))
+                        .foregroundStyle(theme.textTertiary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+            } else {
+                // Idle: the slot earns its keep — a listening recap until any
+                // track is loaded (paused keeps the player, you're mid-session).
+                ListeningHomeWidget()
             }
         }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: music.track == nil)
     }
 
     @ViewBuilder
@@ -1151,48 +1149,45 @@ struct MiniBars: View {
 struct MusicWideWidget: View {
     @Environment(\.widgetScale) private var widgetScale
     @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject var music: MusicStore
 
     var body: some View {
-        if let track = music.track {
-            VStack(spacing: 8) {
-                HStack(spacing: 12) {
-                    artworkThumb
-                        .frame(width: 46 * widgetScale, height: 46 * widgetScale)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(track.title)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(theme.textPrimary)
-                            .lineLimit(1)
-                        Text(track.artist)
-                            .font(.system(size: 11))
-                            .foregroundStyle(theme.textTertiary)
-                            .lineLimit(1)
+        Group {
+            if let track = music.track {
+                VStack(spacing: 8) {
+                    HStack(spacing: 12) {
+                        artworkThumb
+                            .frame(width: 46 * widgetScale, height: 46 * widgetScale)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(track.title)
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(theme.textPrimary)
+                                .lineLimit(1)
+                            Text(track.artist)
+                                .font(.system(size: 11))
+                                .foregroundStyle(theme.textTertiary)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        // Live equalizer — bars dance while playing, sit flat when
+                        // paused. Replaces the old play/pause badge (it was a
+                        // decoration, not a control).
+                        MusicVisualizer(playing: music.isPlaying)
                     }
-                    Spacer()
-                    // Live equalizer — bars dance while playing, sit flat when
-                    // paused. Replaces the old play/pause badge (it was a
-                    // decoration, not a control).
-                    MusicVisualizer(playing: music.isPlaying)
+                    if track.duration > 0 {
+                        // Short glide on each store publish — a continuous tween in a
+                        // slot would run display-rate layout (the layout-storm rule).
+                        MeterBar(progress: min(max(music.positionNow() / track.duration, 0), 1),
+                                 animation: .easeOut(duration: 0.5))
+                    }
                 }
-                if track.duration > 0 {
-                    // Short glide on each store publish — a continuous tween in a
-                    // slot would run display-rate layout (the layout-storm rule).
-                    MeterBar(progress: min(max(music.positionNow() / track.duration, 0), 1),
-                             animation: .easeOut(duration: 0.5))
-                }
-            }
-        } else {
-            HStack(spacing: 10) {
-                Image(systemName: "music.note")
-                    .font(.system(size: 14))
-                    .foregroundStyle(theme.textTertiary)
-                Text("Nothing playing")
-                    .font(.system(size: 11))
-                    .foregroundStyle(theme.textTertiary)
-                Spacer()
+            } else {
+                // Idle: the listening recap takes the slot until any track loads.
+                ListeningWideWidget()
             }
         }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: music.track == nil)
     }
 
     @ViewBuilder
@@ -1212,6 +1207,197 @@ struct MusicWideWidget: View {
                 )
                 .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.cardStroke, lineWidth: 1))
         }
+    }
+}
+
+// MARK: - Listening recap
+
+/// The Listening widget: week/today listening totals. It fills the Music slot
+/// while nothing is playing, and binds to home slots in its own right.
+/// Numbers come from ListeningStore's per-day buckets — lifetime per-track
+/// seconds can't answer "this week" honestly — re-read every 60 s so the
+/// window rolls at midnight without arming the 1 Hz layout-storm (panel-clock
+/// precedent; the timeline pauses while the panel is fully hidden).
+struct ListeningWideWidget: View {
+    @Environment(\.widgetScale) private var widgetScale
+    @Environment(\.theme) private var theme
+    @EnvironmentObject var listening: ListeningStore
+    @EnvironmentObject var controller: PanelController
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 60, paused: controller.isFullyHidden)) { context in
+            content(recap: listening.recap(now: context.date))
+        }
+    }
+
+    @ViewBuilder
+    private func content(recap: ListeningRecap) -> some View {
+        if recap.isEmpty {
+            Text("Listen to something — it lands here")
+                .font(.system(size: 11))
+                .foregroundStyle(theme.textTertiary)
+        } else if theme.typographicWidgets {
+            noirWide(recap)
+        } else {
+            classicWide(recap)
+        }
+    }
+
+    /// Noir stacked home: serif hero (this week, or all-time when the week is
+    /// empty), plays + top track caption, today so far on the right.
+    private func noirWide(_ recap: ListeningRecap) -> some View {
+        HStack(alignment: .center, spacing: 16) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(recap.weekSeconds > 0 ? "Listening · Week" : "Listening · All-time")
+                    .font(.system(size: 9, weight: .medium, design: theme.fontDesign))
+                    .tracking(1.4)
+                    .foregroundStyle(theme.textTertiary)
+                Text(Format.duration(recap.heroSeconds))
+                    .font(.system(size: 17, weight: .regular, design: theme.fontDesign))
+                    .monospacedDigit()
+                    .foregroundStyle(theme.textPrimary)
+                    .themeGlow(theme)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text(noirCaption(recap))
+                    .font(.system(size: 10.5, design: theme.fontDesign))
+                    .monospacedDigit()
+                    .foregroundStyle(theme.textTertiary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 4) {
+                Text(recap.weekSeconds > 0 ? Format.duration(recap.todaySeconds) : "—")
+                    .font(.system(size: 15, weight: .regular, design: theme.fontDesign))
+                    .monospacedDigit()
+                    .foregroundStyle(theme.textSecondary)
+                Text("today")
+                    .font(.system(size: 10.5, design: theme.fontDesign))
+                    .foregroundStyle(theme.textTertiary)
+            }
+        }
+    }
+
+    private func noirCaption(_ recap: ListeningRecap) -> String {
+        if recap.weekSeconds > 0 {
+            var parts = ["\(recap.weekPlays) play\(recap.weekPlays == 1 ? "" : "s")"]
+            if let top = recap.weekTop {
+                parts.append("\(top.title) ×\(top.plays)")
+            }
+            return parts.joined(separator: " · ")
+        }
+        return "\(recap.allTimeTracks) track\(recap.allTimeTracks == 1 ? "" : "s") · today: nothing yet"
+    }
+
+    /// Classic themes: icon tile + hero duration + one detail caption.
+    private func classicWide(_ recap: ListeningRecap) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: "music.note.list")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(theme.accent)
+                .frame(width: 34 * widgetScale, height: 34 * widgetScale)
+                .background(theme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(Format.duration(recap.heroSeconds))
+                    .font(.system(size: 13, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(theme.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text(classicCaption(recap))
+                    .font(.system(size: 10))
+                    .monospacedDigit()
+                    .foregroundStyle(theme.textTertiary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            Spacer()
+        }
+    }
+
+    private func classicCaption(_ recap: ListeningRecap) -> String {
+        if recap.weekSeconds > 0 {
+            var parts = ["this week · \(recap.weekPlays) plays"]
+            if let top = recap.weekTop {
+                parts.append("Top: \(top.title) ×\(top.plays)")
+            }
+            parts.append("today \(Format.duration(recap.todaySeconds))")
+            return parts.joined(separator: " · ")
+        }
+        return "all-time · \(recap.allTimeTracks) tracks · today: nothing yet"
+    }
+}
+
+/// Compact variant (2-up slots). Noir always renders slots wide, so — like
+/// MusicHomeWidget — this ships one classic layout.
+struct ListeningHomeWidget: View {
+    @Environment(\.widgetScale) private var widgetScale
+    @Environment(\.theme) private var theme
+    @EnvironmentObject var listening: ListeningStore
+    @EnvironmentObject var controller: PanelController
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 60, paused: controller.isFullyHidden)) { context in
+            content(recap: listening.recap(now: context.date))
+        }
+    }
+
+    @ViewBuilder
+    private func content(recap: ListeningRecap) -> some View {
+        if recap.isEmpty {
+            HStack(spacing: 8) {
+                Image(systemName: "music.note.list")
+                    .font(.system(size: 14))
+                    .foregroundStyle(theme.textTertiary)
+                Text("Listen to something — it lands here")
+                    .font(.system(size: 11))
+                    .foregroundStyle(theme.textTertiary)
+                Spacer()
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    Image(systemName: "music.note.list")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(theme.accent)
+                        .frame(width: 34 * widgetScale, height: 34 * widgetScale)
+                        .background(theme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(recap.weekSeconds > 0 ? "This week" : "All-time")
+                            .font(.system(size: 9, weight: .medium))
+                            .tracking(1.2)
+                            .foregroundStyle(theme.textTertiary)
+                        Text(Format.duration(recap.heroSeconds))
+                            .font(.system(size: 16, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(theme.textPrimary)
+                            .themeGlow(theme)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    Spacer()
+                }
+                Text(compactCaption(recap))
+                    .font(.system(size: 10))
+                    .monospacedDigit()
+                    .foregroundStyle(theme.textTertiary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+        }
+    }
+
+    private func compactCaption(_ recap: ListeningRecap) -> String {
+        if recap.weekSeconds > 0 {
+            var parts = ["\(recap.weekPlays) plays"]
+            if let top = recap.weekTop {
+                parts.append("Top: \(top.title)")
+            }
+            parts.append("today \(Format.duration(recap.todaySeconds))")
+            return parts.joined(separator: " · ")
+        }
+        return "\(recap.allTimeTracks) tracks · today: nothing yet"
     }
 }
 
